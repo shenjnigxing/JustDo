@@ -470,7 +470,7 @@ export const buildDefaultOpenClawPluginEntries = (
         // an explicit allowlist, even if Gateway startup already loaded its service.
         [OpenClawExtensionId.MEMORY_CORE, true],
         // Official Tencent Weixin channel; user may disable it in plugin settings.
-        ['openclaw-weixin', true],
+        [OpenClawExtensionId.WEIXIN, true],
       ] as const),
     ]
       .filter(([id]) => {

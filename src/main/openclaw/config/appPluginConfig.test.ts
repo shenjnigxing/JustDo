@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 
+import { OpenClawExtensionId } from '../../../shared/plugins/nativeIds';
+
 import { isUserToggleableBundledPlugin } from './plugins/extensionInventory';
 import {
   buildDefaultOpenClawPluginEntries,
@@ -19,7 +21,7 @@ test.each([false, true])('preserves declared desktop user settings while replaci
 
 
 test('preinstalled Weixin channel defaults on and preserves an explicit opt-out', () => {
-  const id = 'openclaw-weixin';
+  const id = OpenClawExtensionId.WEIXIN;
   const defaults = buildDefaultOpenClawPluginEntries(candidate => candidate === id);
   expect(defaults[id]).toEqual({ enabled: true });
   expect(isUserToggleableBundledPlugin(id)).toBe(true);

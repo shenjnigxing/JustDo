@@ -14,6 +14,7 @@ export const OpenClawExtensionId = {
   SKILL_WORKSHOP: 'skill-workshop',
   CODE_MODE_QUICKJS: 'code-mode-quickjs',
   OPENAI: 'openai',
+  WEIXIN: 'openclaw-weixin',
   SMART_CANVAS: 'smart-canvas',
   TYPESAFE: 'typesafe',
   BROWSER_CONTROL: 'browser-control',
