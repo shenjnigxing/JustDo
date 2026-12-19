@@ -38,7 +38,19 @@ export const createSubagentProgressGate = (parentSessionKey: string) => {
   const cursors = new Map<string, RunCursor>();
 
   const accept = (input: SubagentProgressInput): SubagentProgressEnvelope | null => {
-    if (!parent || nonEmpty(input.parentSessionKey) !== parent) return null;
+    if (
+      !parent ||
+      typeof input?.parentSessionKey !== 'string' ||
+      typeof input.childSessionKey !== 'string' ||
+      typeof input.childSessionId !== 'string' ||
+      typeof input.runId !== 'string' ||
+      typeof input.agentLabel !== 'string' ||
+      typeof input.text !== 'string' ||
+      nonEmpty(input.parentSessionKey) !== parent
+    ) {
+      return null;
+    }
+
     const childSessionKey = nonEmpty(input.childSessionKey);
     const childSessionId = nonEmpty(input.childSessionId);
     const runId = nonEmpty(input.runId);
@@ -84,7 +96,7 @@ export const createSubagentProgressGate = (parentSessionKey: string) => {
       runId,
       sequence: input.sequence,
       kind: input.kind,
-      body: \`🤖 [子 Agent · \${agentLabel}]\n\${message}\`,
+      body: '🤖 [子 Agent · ' + agentLabel + ']\n' + message,
     };
   };
 
