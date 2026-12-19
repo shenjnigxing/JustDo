@@ -22,7 +22,7 @@ The root `package.json` declares the exact plugin package and version under
 `openclaw.plugins`. The existing `openclaw:plugins` preparation step downloads
 it into `vendor/openclaw-plugins/openclaw-weixin` and copies it into
 `vendor/openclaw-runtime/current/dist/extensions/openclaw-weixin`.
-The runtime extension prune policy keeps this extension. Keep the package
+The runtime extension prune policy keeps this extension. The installer verifies the npm package name and exact version, then verifies the extension manifest ID and declared channel before copying both fresh downloads and cache hits into the runtime. A malformed or stale cache therefore fails closed instead of silently producing a partially registered channel. Keep the package
 declaration and prune policy in sync; the pruning regression test verifies
 that every preinstalled plugin is not listed for removal.
 

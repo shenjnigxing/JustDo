@@ -19,6 +19,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { verifyOpenClawPluginPackage } = require('./verify-openclaw-plugin-package.cjs');
 const {
   patchMxcSandboxPlugin,
   pruneMxcSandboxPluginForTarget,
@@ -303,13 +304,18 @@ for (const plugin of plugins) {
     }
   }
 
-  // Copy from cache to runtime extensions directory
+  // Verify both fresh downloads and cache hits before the runtime can load them.
   if (!fs.existsSync(cacheDir)) {
     if (optional) {
       log(`Skipping ${id} — cache not available (optional plugin).`);
       continue;
     }
     die(`Plugin cache directory missing after install: ${cacheDir}`);
+  }
+  try {
+    verifyOpenClawPluginPackage(plugin, cacheDir);
+  } catch (err) {
+    die(`Plugin package verification failed for ${id}: ${err.message}`);
   }
 
   if (id === 'mxc') {
