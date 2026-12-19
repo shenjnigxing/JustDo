@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "openclawVersion": "2026.12.10",
   "runtimeExtensionsPath": "vendor/openclaw-runtime/{platform}/dist/extensions",
   "description": "Version-scoped allowlist for OpenClaw-managed bundled extensions. Every upstream extension must be declared in keep or remove; unknown extensions fail pruning for review. JustDo-owned custom extensions are protected separately.",
@@ -15,35 +15,52 @@
     "skill-workshop",
     "web-readability",
     "workboard",
-    "code-mode-quickjs"
+    "code-mode-quickjs",
+    "openclaw-weixin"
   ],
   "remove": [
     {
       "category": "browser-control-replacement",
       "excludeFromGatewayArchive": true,
       "reason": "Browser Control owns the assistant tool. The required Chrome extension pairing and relay are staged independently of the upstream plugin.",
-      "extensions": ["browser"]
+      "extensions": [
+        "browser"
+      ]
     },
     {
       "category": "unused-work-journal",
       "excludeFromGatewayArchive": true,
       "reason": "The desktop runtime excludes automatic screen activity journaling.",
-      "extensions": ["logbook"]
+      "extensions": [
+        "logbook"
+      ]
     },
     {
       "category": "local-source-replacements",
       "reason": "These upstream directories are replaced completely by version-locked application sources. Local extension protection retains each replacement with its native plugin ID.",
-      "extensions": ["knowledge", "memory-wiki", "openai", "tts-local-cli"]
+      "extensions": [
+        "knowledge",
+        "memory-wiki",
+        "openai",
+        "tts-local-cli"
+      ]
     },
     {
       "category": "unused-http-administration",
       "reason": "The desktop application uses Gateway WebSocket RPC and does not integrate the optional HTTP administration endpoint.",
-      "extensions": ["admin-http-rpc"]
+      "extensions": [
+        "admin-http-rpc"
+      ]
     },
     {
       "category": "public-cloud-integrations",
       "reason": "Public vendor APIs are unavailable in the intranet deployment. Keep OpenAI only as the protocol adapter for configured intranet model, speech and media endpoints.",
-      "extensions": ["anthropic", "elevenlabs", "github", "kie"]
+      "extensions": [
+        "anthropic",
+        "elevenlabs",
+        "github",
+        "kie"
+      ]
     },
     {
       "category": "unused-remote-and-device-integrations",
@@ -73,12 +90,21 @@
     {
       "category": "unused-agent-capabilities",
       "reason": "The desktop application does not configure the optional advisor, shared guidance, Auto Review, Deep Research or reranking integrations.",
-      "extensions": ["advisor", "agent-guidance", "autoreview", "deep-research", "rerank"]
+      "extensions": [
+        "advisor",
+        "agent-guidance",
+        "autoreview",
+        "deep-research",
+        "rerank"
+      ]
     },
     {
       "category": "migration-tools",
       "reason": "One-time third-party import helpers are not required for normal JustDo startup or the native session SQLite migration.",
-      "extensions": ["migrate-claude", "migrate-hermes"]
+      "extensions": [
+        "migrate-claude",
+        "migrate-hermes"
+      ]
     },
     {
       "category": "optional-speech-and-media",
@@ -128,7 +154,9 @@
     {
       "category": "unused-cloud-storage-provider",
       "reason": "Cloudflare R2 storage locations are not integrated in the desktop application. Do not ship an unused public storage provider or introduce cloud credentials and defaults.",
-      "extensions": ["cloudflare"]
+      "extensions": [
+        "cloudflare"
+      ]
     }
   ]
 }

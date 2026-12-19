@@ -189,5 +189,6 @@ export const isUserToggleableBundledPlugin = (
   pluginId === OpenClawExtensionId.WORKBOARD ||
   pluginId === OpenClawExtensionId.SMART_CANVAS ||
   pluginId === OpenClawExtensionId.TYPESAFE ||
+  pluginId === 'openclaw-weixin' ||
   pluginId === OpenClawExtensionId.STT_LOCAL_CLI ||
   pluginId === LOCAL_TTS_PROVIDER_ID;

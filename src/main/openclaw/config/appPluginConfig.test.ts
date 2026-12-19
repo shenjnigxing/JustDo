@@ -16,3 +16,15 @@ test.each([false, true])('preserves declared desktop user settings while replaci
   expect(isUserToggleableBundledPlugin(id, policies)).toBe(true);
   expect(isUserToggleableBundledPlugin(id)).toBe(false);
 });
+
+
+test('preinstalled Weixin channel defaults on and preserves an explicit opt-out', () => {
+  const id = 'openclaw-weixin';
+  const defaults = buildDefaultOpenClawPluginEntries(candidate => candidate === id);
+  expect(defaults[id]).toEqual({ enabled: true });
+  expect(isUserToggleableBundledPlugin(id)).toBe(true);
+  expect(mergeOpenClawPluginConfig(
+    { entries: { [id]: { enabled: false, config: { botAgent: 'custom' } } } },
+    {}, [], [id],
+  ).entries).toMatchObject({ [id]: { enabled: false, config: { botAgent: 'custom' } } });
+});

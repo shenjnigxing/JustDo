@@ -146,6 +146,7 @@ test('prunes upstream plugins while retaining local extensions and the Chrome re
     'tts-local-cli',
     'stt-local-cli',
     'typesafe',
+    'openclaw-weixin',
   ];
   const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   try {
