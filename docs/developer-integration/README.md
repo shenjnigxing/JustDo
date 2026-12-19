@@ -30,6 +30,7 @@
 | 外部客户端调用桌面助手 | stdio／本机 WebSocket app-server                                           | 独立连接凭据、初始化、线程／执行生命周期、服务端审批与输入能力校验 | [app-server API](../app-server-api/README.md)                                       |
 | 插件市场 SDK           | `PluginMarketplaceProvider` / `createPluginMarketplaceService`             | 注册单一市场，衔接目录、下载、登录重读与下游提示开关               | [下游插件市场接入](plugin-marketplace-integration-guide.md)                         |
 | 应用插件开发           | `@app-plugin/sdk` / `@app-plugin/build` / `@runtime-services/sdk`          | 通过公开包开发、构建和安装完整插件；按实际能力与权限准入           | [插件 SDK](../plugins/sdk/README.md)                                                |
+| 子 Agent 进度通知 | 原生子会话身份、run ID 与单调事件序号 | 只转发非终态进度；最终结果仍由 OpenClaw 原生 announce 交付 | [子 Agent 进度通知边界](subagent-progress-delivery.md) |
 | 第三方业务网页调用扩展 | `window.chromeAssistant.bind()`                                            | 精确站点授权、真实点击、独立输入、按请求处理状态与结果分享         | [Chrome 扩展网页接入](../plugins/chrome-extensions/chrome-assistant/website-sdk.md) |
 | Extension 请求头声明   | `outbound-header-policy.json`                                              | 声明 URL 与请求头名称，实际凭据由本机配置提供                      | [请求头配置与示例](outbound-headers/README.md)                                      |
 
