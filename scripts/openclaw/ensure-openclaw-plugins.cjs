@@ -315,6 +315,10 @@ for (const plugin of plugins) {
   try {
     verifyOpenClawPluginPackage(plugin, cacheDir);
   } catch (err) {
+    if (optional) {
+      log(`WARNING: Plugin package verification failed for optional plugin ${id}: ${err.message}`);
+      continue;
+    }
     die(`Plugin package verification failed for ${id}: ${err.message}`);
   }
 

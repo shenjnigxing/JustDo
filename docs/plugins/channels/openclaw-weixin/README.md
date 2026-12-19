@@ -46,9 +46,7 @@ dependencies are installed by the existing installer.
 4. Start/restart JustDo's normal Gateway lifecycle and verify the channel
    through the native OpenClaw channel status command.
 
-Credentials are local runtime state. Never commit account tokens, QR payloads,
-session files, or user profile data. Re-login only when the stored authorization
-expires or is revoked; do not make QR login part of every application startup.
+Credentials are local OpenClaw state, separate from the plugin package cache and the Git worktree. Rebuilding or replacing the plugin must not delete the OpenClaw state directory. Never commit account tokens, QR payloads, session files, or user profile data. If an existing installation has already completed this command successfully, retain its authorization; do not rescan merely because the application or plugin is upgraded. Re-login only when the stored authorization expires or is revoked; QR login is not part of every application startup.
 
 ## Configuration and user controls
 
@@ -57,21 +55,15 @@ and configuration projection must preserve an explicit user disablement and
 existing channel configuration across syncs. Do not overwrite account
 credentials or channel-specific settings during config projection.
 
-For multiple accounts, use the upstream plugin's account-aware session
-isolation guidance. Keep direct-message scope at account + channel + peer;
-never flatten messages from different Weixin accounts or peers into one
-conversation.
+The host's managed session projection already sets `session.dmScope` to `per-account-channel-peer`; keep this invariant. OpenClaw therefore scopes direct messages by account, channel, and peer. Never flatten messages from different Weixin accounts or peers into one conversation. This is also the upstream plugin's recommended scope for multiple accounts.
 
 ## Message delivery and subagents
 
-Inbound and outbound channel delivery remains owned by the official plugin
-and OpenClaw Gateway. Parent and child Agent execution remains owned by
-JustDo's existing native Gateway session lifecycle. A child Agent must not
-send a message to an arbitrary chat based on display name or a process-local
-queue. Any future progress bridge must carry the originating native session,
-channel account and peer identity, and must reject ambiguous or stale
-identities. This initial integration does not introduce a separate subagent
-message transport.
+Inbound and outbound channel delivery remains owned by the official plugin and OpenClaw Gateway. The Gateway creates the requester session for each Weixin peer; JustDo's existing native Subagent lifecycle records child sessions against that requester. Completion announcements must use the native requester-session route, not a guessed chat ID, display name, process-local queue, or a second transcript store. The native `session.dmScope` invariant keeps account/channel/peer conversations isolated.
+
+Do not add a parallel `factQueue` transport for child completion: it would duplicate the Gateway's native announce path and could misroute or double-send results. JustDo's desktop subagent panel continues to read lifecycle and progress from native session lineage. A separate external progress-notification bridge is not part of this integration yet; before adding one, define an explicit event contract carrying the originating native session key, account ID, peer ID, run ID, event sequence, and terminal state. It must verify current parent-child ancestry, deduplicate retries, reject stale or ambiguous targets, and deliver through the official channel adapter. Until that contract is implemented and tested, only the native channel reply/announce path is considered supported.
+
+This separation also keeps the model transport distinct: the existing DeepSeek ACP harness uses `@deepseek-ai/dsh` and an API key/base URL. It is not a browser-session provider and does not reuse a logged-in DeepSeek webpage. DeepSeek/Qwen/ChatGPT web-session providers require a separate browser-backed adapter with explicit tab ownership, login-state checks, DOM readiness, cancellation, timeout, and output validation; do not silently route those requests through the API harness or claim web-login reuse.
 
 ## Validation and acceptance boundary
 
