@@ -1,0 +1,201 @@
+import type { NormalizedAgentEvent } from '../../../shared/openclaw/agentEvent';
+import {
+  createSubagentProgressDispatcher,
+  type SubagentProgressReceipt,
+} from '../../../shared/openclaw/subagentProgressDispatcher';
+import type { GatewayClientLike } from '../gateway/types';
+
+type SessionRow = Record<string, unknown>;
+type DeliveryContext = {
+  channel?: unknown;
+  to?: unknown;
+  accountId?: unknown;
+  threadId?: unknown;
+};
+type Route = {
+  channelId: string;
+  accountId: string;
+  peerId: string;
+  threadId?: string;
+  peerKind?: 'direct' | 'group';
+};
+type ParentRoute = {
+  route: Route;
+  dispatcher: ReturnType<typeof createSubagentProgressDispatcher>;
+};
+
+const readString = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+const readDeliveryRoute = (row: SessionRow): Route | null => {
+  const context = row.deliveryContext as DeliveryContext | undefined;
+  if (!context || typeof context !== 'object') return null;
+  const channelId = readString(context.channel);
+  const accountId = readString(context.accountId);
+  const peerId = readString(context.to);
+  const threadId = readString(context.threadId);
+  const peerKind = row.peerKind === 'group' ? 'group' : row.peerKind === 'direct' ? 'direct' : undefined;
+  if (channelId !== 'openclaw-weixin' || !accountId || !peerId) return null;
+  return {
+    channelId,
+    accountId,
+    peerId,
+    ...(threadId ? { threadId } : {}),
+    ...(peerKind ? { peerKind } : {}),
+  };
+};
+
+const readReceipt = (value: unknown): SubagentProgressReceipt => {
+  if (!value || typeof value !== 'object') throw new Error('Gateway send returned no receipt.');
+  const record = value as Record<string, unknown>;
+  const payload = record.payload && typeof record.payload === 'object'
+    ? record.payload as Record<string, unknown>
+    : record;
+  const messageId = readString(payload.messageId);
+  if (!messageId) throw new Error('Gateway send returned no message ID.');
+  return { messageId, deliveredAt: Date.now() };
+};
+
+const readSession = async (
+  client: GatewayClientLike,
+  key: string,
+): Promise<SessionRow | null> => {
+  const response = await client.request<{ session?: SessionRow | null }>('sessions.describe', { key });
+  const row = response?.session;
+  if (!row || row.key !== key) return null;
+  return row;
+};
+
+/**
+ * Converts only native child assistant deltas into direct Weixin sends.
+ * Both ends of the parent/child relationship are re-read from Gateway session
+ * records; channel, account and recipient are never accepted from model output.
+ */
+export class SubagentProgressGatewayDelivery {
+  private client: GatewayClientLike | null = null;
+  private readonly parents = new Map<string, Promise<ParentRoute | null>>();
+  private readonly childLabels = new Map<string, Promise<string>>();
+
+  async observe(event: NormalizedAgentEvent, client: GatewayClientLike | null): Promise<void> {
+    if (!client || !event.sessionKey || !event.sessionId || !event.spawnedBy) return;
+    const parentKey = event.spawnedBy.trim();
+    const childKey = event.sessionKey.trim();
+    if (!parentKey || !childKey || parentKey === childKey) return;
+
+    if (this.client !== client) {
+      this.client = client;
+      this.parents.clear();
+      this.childLabels.clear();
+    }
+
+    const phase = typeof event.data.phase === 'string' ? event.data.phase : '';
+    if (event.stream === 'lifecycle' && (phase === 'end' || phase === 'error')) {
+      const parent = await this.resolveParent(client, parentKey);
+      parent?.dispatcher.clearRun(childKey, event.runId);
+      return;
+    }
+
+    // Assistant deltas are incremental. Never forward cumulative snapshots,
+    // tool output, thinking, lifecycle text, or terminal chat/announce payloads.
+    if (
+      event.deliveryEvent !== 'agent' ||
+      event.stream !== 'assistant' ||
+      typeof event.data.delta !== 'string' ||
+      !event.data.delta.trim()
+    ) return;
+
+    const [parent, agentLabel] = await Promise.all([
+      this.resolveParent(client, parentKey),
+      this.resolveChildLabel(client, childKey, event.sessionId, parentKey),
+    ]);
+    if (!parent) return;
+
+    await parent.dispatcher.dispatch({
+      parentSessionKey: parentKey,
+      childSessionKey: childKey,
+      childSessionId: event.sessionId,
+      runId: event.runId,
+      sequence: event.agentSeq,
+      kind: 'commentary',
+      agentLabel,
+      text: event.data.delta,
+    });
+  }
+
+  clear(): void {
+    for (const parent of this.parents.values()) {
+      void parent.then(value => value?.dispatcher.clear()).catch(() => {});
+    }
+    this.parents.clear();
+    this.childLabels.clear();
+    this.client = null;
+  }
+
+  private resolveParent(client: GatewayClientLike, parentKey: string): Promise<ParentRoute | null> {
+    const existing = this.parents.get(parentKey);
+    if (existing) return existing;
+    const pending = (async (): Promise<ParentRoute | null> => {
+      const row = await readSession(client, parentKey);
+      if (!row) return null;
+      const route = readDeliveryRoute(row);
+      if (!route) return null;
+      const dispatcher = createSubagentProgressDispatcher(
+        {
+          parentSessionKey: parentKey,
+          channelId: route.channelId,
+          accountId: route.accountId,
+          peerId: route.peerId,
+          ...(route.peerKind ? { peerKind: route.peerKind } : {}),
+          ...(route.threadId ? { threadId: route.threadId } : {}),
+        },
+        async delivery => {
+          const response = await client.request('send', {
+            channel: delivery.channelId,
+            accountId: delivery.accountId,
+            to: delivery.peerId,
+            ...(delivery.threadId ? { threadId: delivery.threadId } : {}),
+            message: delivery.body,
+            idempotencyKey: delivery.idempotencyKey,
+          });
+          return readReceipt(response);
+        },
+      );
+      return { route, dispatcher };
+    })();
+    this.parents.set(parentKey, pending);
+    void pending.then(value => {
+      if (!value && this.parents.get(parentKey) === pending) this.parents.delete(parentKey);
+    }).catch(() => {
+      if (this.parents.get(parentKey) === pending) this.parents.delete(parentKey);
+    });
+    return pending;
+  }
+
+  private resolveChildLabel(
+    client: GatewayClientLike,
+    childKey: string,
+    childSessionId: string,
+    parentKey: string,
+  ): Promise<string> {
+    const existing = this.childLabels.get(childKey);
+    if (existing) return existing;
+    const pending = (async () => {
+      const row = await readSession(client, childKey);
+      if (
+        !row ||
+        row.sessionId !== childSessionId ||
+        readString(row.spawnedBy) !== parentKey
+      ) return '子任务';
+      return readString(row.label) ||
+        readString(row.displayName) ||
+        readString(row.derivedTitle) ||
+        readString(row.agentId) ||
+        '子任务';
+    })();
+    this.childLabels.set(childKey, pending);
+    void pending.catch(() => {
+      if (this.childLabels.get(childKey) === pending) this.childLabels.delete(childKey);
+    });
+    return pending;
+  }
+}

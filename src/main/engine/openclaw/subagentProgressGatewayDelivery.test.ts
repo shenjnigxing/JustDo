@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { NormalizedAgentEvent } from '../../../shared/openclaw/agentEvent';
+import type { GatewayClientLike } from '../gateway/types';
+import { SubagentProgressGatewayDelivery } from './subagentProgressGatewayDelivery';
+
+const parentKey = 'agent:main:openclaw-weixin:dm:peer-1';
+const childKey = 'agent:main:subagent:task-1';
+const parent = {
+  key: parentKey,
+  deliveryContext: {
+    channel: 'openclaw-weixin',
+    accountId: 'wx-account-1',
+    to: 'peer-1',
+    threadId: 'thread-1',
+  },
+  peerKind: 'direct',
+};
+const child = {
+  key: childKey,
+  sessionId: 'child-session-1',
+  spawnedBy: parentKey,
+  label: 'Researcher',
+};
+
+const event = (overrides: Partial<NormalizedAgentEvent> = {}): NormalizedAgentEvent => ({
+  runId: 'run-1',
+  sessionKey: childKey,
+  sessionId: 'child-session-1',
+  lifecycleGeneration: 'generation-1',
+  agentId: 'main',
+  spawnedBy: parentKey,
+  agentSeq: 1,
+  frameSeq: 1,
+  deliveryEvent: 'agent',
+  stream: 'assistant',
+  timestamp: 1,
+  data: { delta: '正在检索资料' },
+  ...overrides,
+});
+
+const client = (rows: Record<string, unknown>, sendResult: unknown = {
+  payload: { messageId: 'wx-message-1' },
+}) => {
+  const request = vi.fn(async (method: string, params?: unknown) => {
+    if (method === 'sessions.describe') {
+      const key = (params as { key: string }).key;
+      return { session: rows[key] ?? null };
+    }
+    if (method === 'send') return sendResult;
+    throw new Error('unexpected method: ' + method);
+  });
+  return { request } as unknown as GatewayClientLike & { request: ReturnType<typeof vi.fn> };
+};
+
+describe('SubagentProgressGatewayDelivery', () => {
+  it('sends only child assistant deltas to the exact Weixin route in the parent row', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+
+    expect(gateway.request).toHaveBeenCalledWith('send', expect.objectContaining({
+      channel: 'openclaw-weixin',
+      accountId: 'wx-account-1',
+      to: 'peer-1',
+      threadId: 'thread-1',
+      message: '🤖 [子 Agent · Researcher]\n正在检索资料',
+      idempotencyKey: expect.any(String),
+    }));
+  });
+
+  it('fails closed when parent delivery context is absent or not Weixin', async () => {
+    const noContext = client({ [parentKey]: { key: parentKey }, [childKey]: child });
+    const otherChannel = client({
+      [parentKey]: { key: parentKey, deliveryContext: { channel: 'telegram', accountId: 'a', to: 'p' } },
+      [childKey]: child,
+    });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), noContext);
+    await delivery.observe(event(), otherChannel);
+
+    expect(noContext.request).not.toHaveBeenCalledWith('send', expect.anything());
+    expect(otherChannel.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+
+  it('rejects child rows with a different session incarnation or ancestry', async () => {
+    const gateway = client({
+      [parentKey]: parent,
+      [childKey]: { ...child, sessionId: 'replacement-session', spawnedBy: 'other-parent' },
+    });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+
+    expect(gateway.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+
+  it('does not forward snapshots, tools, thinking or session.tool deltas', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event({ data: { text: 'snapshot only' } }), gateway);
+    await delivery.observe(event({ stream: 'tool', data: { delta: 'tool output' } }), gateway);
+    await delivery.observe(event({ stream: 'thinking', data: { delta: 'private reasoning' } }), gateway);
+    await delivery.observe(event({ deliveryEvent: 'session.tool', data: { delta: 'tool event' } }), gateway);
+
+    expect(gateway.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+
+  it('retires the run on its native lifecycle terminal', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+    await delivery.observe(event({
+      stream: 'lifecycle',
+      data: { phase: 'end' },
+      agentSeq: 2,
+    }), gateway);
+    await delivery.observe(event({ agentSeq: 1 }), gateway);
+
+    expect(gateway.request.mock.calls.filter(([method]) => method === 'send')).toHaveLength(1);
+  });
+
+  it('requires exact parent and child session identities', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event({ spawnedBy: 'other-parent' }), gateway);
+    await delivery.observe(event({ sessionId: 'other-child-incarnation' }), gateway);
+
+    expect(gateway.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+});

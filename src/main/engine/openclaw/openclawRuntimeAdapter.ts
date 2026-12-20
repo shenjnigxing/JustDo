@@ -170,6 +170,7 @@ import { AUTOMATIC_ERROR_RETRY_SETTLEMENT_WAIT_MS, AutomaticErrorRetryLifecycle 
 import { logSessionReaderRecovery } from './automaticErrorRetry/sessionReaderRecoveryLog';
 import { ExecutionSuccessorClaims } from './executionSuccessorClaims';
 import { type GatewaySubagent, listGatewaySubagents, SUBAGENT_STATUSES } from './subagentGateway';
+import { SubagentProgressGatewayDelivery } from './subagentProgressGatewayDelivery';
 
 type NativeWaitResult = {
   runId?: string;
@@ -203,6 +204,7 @@ function isVerifiedPausedWait(result: NativeWaitResult): boolean {
 export class OpenClawRuntimeAdapter extends EventEmitter implements CoworkRuntime {
   private readonly store: CoworkStore;
   private readonly engineManager: OpenClawEngineManager;
+  private readonly subagentProgressGatewayDelivery = new SubagentProgressGatewayDelivery();
 
   // Per-session turn state (replaces 25+ scattered Maps)
   private readonly activeTurns = new Map<string, SessionTurn>();
@@ -2119,6 +2121,12 @@ export class OpenClawRuntimeAdapter extends EventEmitter implements CoworkRuntim
     );
   }
   // ─── Agent Event Handling (tool stream) ─────────────────────────────────
+
+  private forwardSubagentProgress(event: NormalizedAgentEvent): void {
+    void this.subagentProgressGatewayDelivery.observe(event, this.gatewayClient).catch(() => {
+      coworkLog('WARN', 'OpenClawRuntime', 'Failed to deliver a subagent progress event');
+    });
+  }
 
   private handleAgentEvent(
     deliveryEvent: 'agent' | 'session.tool',
@@ -4277,6 +4285,7 @@ export class OpenClawRuntimeAdapter extends EventEmitter implements CoworkRuntim
         },
       },
       handleAgentEvent: { get: () => this.handleAgentEvent.bind(this) },
+      forwardSubagentProgress: { get: () => this.forwardSubagentProgress.bind(this) },
       handleSessionMessageEvent: { get: () => this.handleSessionMessageEvent.bind(this) },
       handleAskUserRequested: { get: () => this.handleAskUserRequested.bind(this) },
       handleAskUserResolved: { get: () => this.handleAskUserResolved.bind(this) },

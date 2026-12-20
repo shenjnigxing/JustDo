@@ -48,6 +48,7 @@ export interface RuntimeGatewayEventsContext {
     payload: unknown,
     frameSeq?: number,
   ) => void;
+  readonly forwardSubagentProgress?: (event: NormalizedAgentEvent) => void;
   readonly handleSessionMessageEvent: (payload: unknown) => void;
   readonly handleAskUserRequested: (payload: unknown) => void;
   readonly handleAskUserResolved: (payload: unknown) => void;
@@ -304,6 +305,7 @@ export function handleAgentEvent(
 ): void {
   const { event } = normalizeAgentEvent({ deliveryEvent, payload, frameSeq });
   if (!event) return;
+  this.forwardSubagentProgress?.(event);
 
   // A chat final can retire the local turn before its whole-run terminal.
   // Only an exact retained native binding can admit that trailing receipt.

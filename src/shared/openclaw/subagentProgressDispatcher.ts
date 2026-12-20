@@ -9,7 +9,8 @@ export interface SubagentProgressRoute {
   channelId: string;
   accountId: string;
   peerId: string;
-  peerKind: 'direct' | 'group';
+  peerKind?: 'direct' | 'group';
+  threadId?: string;
 }
 
 export interface SubagentProgressDelivery {
@@ -17,7 +18,8 @@ export interface SubagentProgressDelivery {
   channelId: string;
   accountId: string;
   peerId: string;
-  peerKind: 'direct' | 'group';
+  peerKind?: 'direct' | 'group';
+  threadId?: string;
   body: string;
 }
 
@@ -72,7 +74,7 @@ export const createSubagentProgressDispatcher = (
     route.channelId.trim() &&
     route.accountId.trim() &&
     route.peerId.trim() &&
-    (route.peerKind === 'direct' || route.peerKind === 'group'),
+    (route.peerKind === undefined || route.peerKind === 'direct' || route.peerKind === 'group'),
   );
   const gate = createSubagentProgressGate(parentSessionKey);
   const delivered = new Set<string>();
@@ -101,7 +103,8 @@ export const createSubagentProgressDispatcher = (
         channelId: route.channelId,
         accountId: route.accountId,
         peerId: route.peerId,
-        peerKind: route.peerKind,
+        ...(route.peerKind ? { peerKind: route.peerKind } : {}),
+        ...(route.threadId ? { threadId: route.threadId } : {}),
         body: envelope.body,
       });
       if (
