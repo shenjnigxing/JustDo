@@ -93,9 +93,11 @@ export class SubagentProgressGatewayDelivery {
     }
 
     const phase = typeof event.data.phase === 'string' ? event.data.phase : '';
+    const parentRouteKey = this.parentRouteKey(parentKey, childKey, event.sessionId, event.runId);
     if (event.stream === 'lifecycle' && (phase === 'end' || phase === 'error')) {
-      const parent = await this.resolveParent(client, parentKey);
+      const parent = await this.resolveParent(client, parentKey, childKey, event.sessionId, event.runId);
       parent?.dispatcher.clearRun(childKey, event.runId);
+      this.parents.delete(parentRouteKey);
       return;
     }
 
@@ -109,7 +111,7 @@ export class SubagentProgressGatewayDelivery {
     ) return;
 
     const [parent, agentLabel] = await Promise.all([
-      this.resolveParent(client, parentKey),
+      this.resolveParent(client, parentKey, childKey, event.sessionId, event.runId),
       this.resolveChildLabel(client, childKey, event.sessionId, parentKey),
     ]);
     if (!parent || !agentLabel) return;
@@ -135,8 +137,24 @@ export class SubagentProgressGatewayDelivery {
     this.client = null;
   }
 
-  private resolveParent(client: GatewayClientLike, parentKey: string): Promise<ParentRoute | null> {
-    const existing = this.parents.get(parentKey);
+  private parentRouteKey(
+    parentKey: string,
+    childKey: string,
+    childSessionId: string,
+    runId: string,
+  ): string {
+    return JSON.stringify([parentKey, childKey, childSessionId, runId]);
+  }
+
+  private resolveParent(
+    client: GatewayClientLike,
+    parentKey: string,
+    childKey: string,
+    childSessionId: string,
+    runId: string,
+  ): Promise<ParentRoute | null> {
+    const cacheKey = this.parentRouteKey(parentKey, childKey, childSessionId, runId);
+    const existing = this.parents.get(cacheKey);
     if (existing) return existing;
     const pending = (async (): Promise<ParentRoute | null> => {
       const row = await readSession(client, parentKey);
@@ -166,11 +184,11 @@ export class SubagentProgressGatewayDelivery {
       );
       return { route, dispatcher };
     })();
-    this.parents.set(parentKey, pending);
+    this.parents.set(cacheKey, pending);
     void pending.then(value => {
-      if (!value && this.parents.get(parentKey) === pending) this.parents.delete(parentKey);
+      if (!value && this.parents.get(cacheKey) === pending) this.parents.delete(cacheKey);
     }).catch(() => {
-      if (this.parents.get(parentKey) === pending) this.parents.delete(parentKey);
+      if (this.parents.get(cacheKey) === pending) this.parents.delete(cacheKey);
     });
     return pending;
   }
@@ -181,7 +199,8 @@ export class SubagentProgressGatewayDelivery {
     childSessionId: string,
     parentKey: string,
   ): Promise<string | null> {
-    const existing = this.childLabels.get(childKey);
+    const cacheKey = JSON.stringify([childKey, childSessionId, parentKey]);
+    const existing = this.childLabels.get(cacheKey);
     if (existing) return existing;
     const pending = (async () => {
       const row = await readSession(client, childKey);
@@ -199,11 +218,11 @@ export class SubagentProgressGatewayDelivery {
         readString(row.agentId) ||
         '子任务';
     })();
-    this.childLabels.set(childKey, pending);
+    this.childLabels.set(cacheKey, pending);
     void pending.then(value => {
-      if (!value && this.childLabels.get(childKey) === pending) this.childLabels.delete(childKey);
+      if (!value && this.childLabels.get(cacheKey) === pending) this.childLabels.delete(cacheKey);
     }).catch(() => {
-      if (this.childLabels.get(childKey) === pending) this.childLabels.delete(childKey);
+      if (this.childLabels.get(cacheKey) === pending) this.childLabels.delete(cacheKey);
     });
     return pending;
   }

@@ -138,6 +138,16 @@ describe('SubagentProgressGatewayDelivery', () => {
     expect(gateway.request.mock.calls.filter(([method]) => method === 'send')).toHaveLength(1);
   });
 
+  it('revalidates the child row when the same child key receives a new session incarnation', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+    await delivery.observe(event({ sessionId: 'replacement-session', runId: 'run-2' }), gateway);
+
+    expect(gateway.request.mock.calls.filter(([method]) => method === 'send')).toHaveLength(1);
+  });
+
   it('requires exact parent and child session identities', async () => {
     const gateway = client({ [parentKey]: parent, [childKey]: child });
     const delivery = new SubagentProgressGatewayDelivery();
