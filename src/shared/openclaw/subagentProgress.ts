@@ -36,6 +36,7 @@ const cleanSingleLine = (value: string, maxLength: number): string =>
 export const createSubagentProgressGate = (parentSessionKey: string) => {
   const parent = nonEmpty(parentSessionKey);
   const cursors = new Map<string, RunCursor>();
+  const retiredRuns = new Set<string>();
 
   const accept = (input: SubagentProgressInput): SubagentProgressEnvelope | null => {
     if (
@@ -73,6 +74,7 @@ export const createSubagentProgressGate = (parentSessionKey: string) => {
     }
 
     const cursorKey = JSON.stringify([childSessionKey, runId]);
+    if (retiredRuns.has(cursorKey)) return null;
     const cursor = cursors.get(cursorKey);
     if (
       cursor &&
@@ -101,10 +103,15 @@ export const createSubagentProgressGate = (parentSessionKey: string) => {
   };
 
   const clearRun = (childSessionKey: string, runId: string): void => {
-    cursors.delete(JSON.stringify([nonEmpty(childSessionKey), nonEmpty(runId)]));
+    const key = JSON.stringify([nonEmpty(childSessionKey), nonEmpty(runId)]);
+    cursors.delete(key);
+    retiredRuns.add(key);
   };
 
-  const clear = (): void => cursors.clear();
+  const clear = (): void => {
+    cursors.clear();
+    retiredRuns.clear();
+  };
 
   return { accept, clearRun, clear };
 };

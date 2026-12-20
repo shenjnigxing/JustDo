@@ -68,6 +68,9 @@ describe('createSubagentProgressGate', () => {
     const gate = createSubagentProgressGate('agent:main:weixin:peer-1');
     expect(gate.accept(event({ sequence: 7 }))).not.toBeNull();
     gate.clearRun('agent:main:subagent:task-1', 'run-1');
+    expect(gate.accept(event({ sequence: 1 }))).toBeNull();
+    expect(gate.accept(event({ runId: 'run-2', sequence: 1 }))).not.toBeNull();
+    gate.clear();
     expect(gate.accept(event({ sequence: 1 }))).not.toBeNull();
   });
 
