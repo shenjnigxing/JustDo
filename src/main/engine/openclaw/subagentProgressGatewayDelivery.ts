@@ -108,7 +108,7 @@ export class SubagentProgressGatewayDelivery {
       this.resolveParent(client, parentKey),
       this.resolveChildLabel(client, childKey, event.sessionId, parentKey),
     ]);
-    if (!parent) return;
+    if (!parent || !agentLabel) return;
 
     await parent.dispatcher.dispatch({
       parentSessionKey: parentKey,
@@ -176,16 +176,19 @@ export class SubagentProgressGatewayDelivery {
     childKey: string,
     childSessionId: string,
     parentKey: string,
-  ): Promise<string> {
+  ): Promise<string | null> {
     const existing = this.childLabels.get(childKey);
     if (existing) return existing;
     const pending = (async () => {
       const row = await readSession(client, childKey);
+      const spawnedBy = readString(row?.spawnedBy);
+      const parentSessionKey = readString(row?.parentSessionKey);
       if (
         !row ||
         row.sessionId !== childSessionId ||
-        readString(row.spawnedBy) !== parentKey
-      ) return '子任务';
+        (spawnedBy && parentSessionKey && spawnedBy !== parentSessionKey) ||
+        (spawnedBy || parentSessionKey) !== parentKey
+      ) return null;
       return readString(row.label) ||
         readString(row.displayName) ||
         readString(row.derivedTitle) ||

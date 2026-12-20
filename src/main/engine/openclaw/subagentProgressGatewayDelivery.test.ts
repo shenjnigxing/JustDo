@@ -96,6 +96,21 @@ describe('SubagentProgressGatewayDelivery', () => {
     expect(gateway.request).not.toHaveBeenCalledWith('send', expect.anything());
   });
 
+  it('does not forward when the child row is missing or ancestry is inconsistent', async () => {
+    const missing = client({ [parentKey]: parent });
+    const inconsistent = client({
+      [parentKey]: parent,
+      [childKey]: { ...child, parentSessionKey: 'other-parent' },
+    });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), missing);
+    await delivery.observe(event(), inconsistent);
+
+    expect(missing.request).not.toHaveBeenCalledWith('send', expect.anything());
+    expect(inconsistent.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+
   it('does not forward snapshots, tools, thinking or session.tool deltas', async () => {
     const gateway = client({ [parentKey]: parent, [childKey]: child });
     const delivery = new SubagentProgressGatewayDelivery();
