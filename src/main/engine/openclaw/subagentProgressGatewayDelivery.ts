@@ -97,7 +97,7 @@ export class SubagentProgressGatewayDelivery {
     if (event.stream === 'lifecycle' && (phase === 'end' || phase === 'error')) {
       const parent = await this.resolveParent(client, parentKey, childKey, event.sessionId, event.runId);
       parent?.dispatcher.clearRun(childKey, event.runId);
-      this.parents.delete(parentRouteKey);
+      // Keep the retired-run gate so a late replay cannot recreate a fresh dispatcher.
       return;
     }
 
