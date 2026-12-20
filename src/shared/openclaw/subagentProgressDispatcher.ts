@@ -1,5 +1,6 @@
 import {
   createSubagentProgressGate,
+  type SubagentProgressEnvelope,
   type SubagentProgressInput,
 } from './subagentProgress';
 
@@ -34,9 +35,31 @@ export type SubagentProgressDispatchResult =
   | { status: 'duplicate' }
   | { status: 'rejected' };
 
+const readEventKey = (
+  parentSessionKey: string,
+  event: SubagentProgressInput,
+): string | null => {
+  if (
+    !event ||
+    event.parentSessionKey !== parentSessionKey ||
+    typeof event.childSessionKey !== 'string' ||
+    typeof event.childSessionId !== 'string' ||
+    typeof event.runId !== 'string' ||
+    !Number.isSafeInteger(event.sequence) ||
+    event.sequence < 0
+  ) return null;
+  return JSON.stringify([
+    parentSessionKey,
+    event.childSessionKey.trim(),
+    event.childSessionId.trim(),
+    event.runId.trim(),
+    event.sequence,
+  ]);
+};
+
 /**
  * Dispatches admitted progress only to a route captured from trusted inbound
- * channel context. The route is immutable for this dispatcher's lifetime.
+ * channel context. Failed sends retain the admitted envelope for safe retry.
  * Terminal results are intentionally outside this interface.
  */
 export const createSubagentProgressDispatcher = (
@@ -54,15 +77,22 @@ export const createSubagentProgressDispatcher = (
   const gate = createSubagentProgressGate(parentSessionKey);
   const delivered = new Set<string>();
   const inFlight = new Set<string>();
+  const retryable = new Map<string, SubagentProgressEnvelope>();
 
   const dispatch = async (
     event: SubagentProgressInput,
   ): Promise<SubagentProgressDispatchResult> => {
     if (!validRoute) return { status: 'rejected' };
-    const envelope = gate.accept(event);
-    if (!envelope) return { status: 'rejected' };
-    const key = envelope.idempotencyKey;
+    const key = readEventKey(parentSessionKey, event);
+    if (!key) return { status: 'rejected' };
     if (delivered.has(key) || inFlight.has(key)) return { status: 'duplicate' };
+
+    let envelope = retryable.get(key);
+    if (!envelope) {
+      envelope = gate.accept(event) ?? undefined;
+      if (!envelope) return { status: 'rejected' };
+      retryable.set(key, envelope);
+    }
 
     inFlight.add(key);
     try {
@@ -83,6 +113,7 @@ export const createSubagentProgressDispatcher = (
         throw new Error('Progress transport returned an invalid delivery receipt.');
       }
       delivered.add(key);
+      retryable.delete(key);
       return { status: 'sent', receipt };
     } finally {
       inFlight.delete(key);
@@ -91,10 +122,18 @@ export const createSubagentProgressDispatcher = (
 
   return {
     dispatch,
-    clearRun: gate.clearRun,
+    clearRun: (childSessionKey: string, runId: string) => {
+      gate.clearRun(childSessionKey, runId);
+      for (const [key, envelope] of retryable) {
+        if (envelope.childSessionKey === childSessionKey && envelope.runId === runId) {
+          retryable.delete(key);
+        }
+      }
+    },
     clear: () => {
       gate.clear();
       delivered.clear();
+      retryable.clear();
       inFlight.clear();
     },
   };

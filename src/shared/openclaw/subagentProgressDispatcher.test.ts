@@ -34,6 +34,7 @@ describe('createSubagentProgressDispatcher', () => {
       receipt: { messageId: 'wx-msg-1', deliveredAt: 123 },
     });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: expect.any(String),
       channelId: 'openclaw-weixin',
       accountId: 'wx-account-1',
       peerId: 'peer-1',
@@ -67,7 +68,7 @@ describe('createSubagentProgressDispatcher', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('allows retry after a transport failure', async () => {
+  it('retries the same admitted envelope after a transport failure', async () => {
     const send = vi.fn()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ messageId: 'm2', deliveredAt: 2 });
@@ -76,6 +77,7 @@ describe('createSubagentProgressDispatcher', () => {
     await expect(dispatcher.dispatch(event())).rejects.toThrow('offline');
     await expect(dispatcher.dispatch(event())).resolves.toMatchObject({ status: 'sent' });
     expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][0]).toEqual(send.mock.calls[1][0]);
   });
 
   it('rejects incomplete route data before transport is called', async () => {
@@ -84,5 +86,17 @@ describe('createSubagentProgressDispatcher', () => {
 
     await expect(dispatcher.dispatch(event())).resolves.toEqual({ status: 'rejected' });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a retired run', async () => {
+    const send = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ messageId: 'm2', deliveredAt: 2 });
+    const dispatcher = createSubagentProgressDispatcher(route, send);
+
+    await expect(dispatcher.dispatch(event())).rejects.toThrow('offline');
+    dispatcher.clearRun('agent:main:subagent:task-1', 'run-1');
+    await expect(dispatcher.dispatch(event())).resolves.toEqual({ status: 'rejected' });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
