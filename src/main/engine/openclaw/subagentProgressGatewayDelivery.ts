@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+
 import type { NormalizedAgentEvent } from '../../../shared/openclaw/agentEvent';
 import {
   createSubagentProgressDispatcher,
@@ -33,7 +35,9 @@ const readDeliveryRoute = (row: SessionRow): Route | null => {
   const channelId = readString(context.channel);
   const accountId = readString(context.accountId);
   const peerId = readString(context.to);
-  const threadId = readString(context.threadId);
+  const threadId = typeof context.threadId === 'number' && Number.isFinite(context.threadId)
+    ? String(context.threadId)
+    : readString(context.threadId);
   const peerKind = row.peerKind === 'group' ? 'group' : row.peerKind === 'direct' ? 'direct' : undefined;
   if (channelId !== 'openclaw-weixin' || !accountId || !peerId) return null;
   return {
@@ -74,7 +78,7 @@ const readSession = async (
 export class SubagentProgressGatewayDelivery {
   private client: GatewayClientLike | null = null;
   private readonly parents = new Map<string, Promise<ParentRoute | null>>();
-  private readonly childLabels = new Map<string, Promise<string>>();
+  private readonly childLabels = new Map<string, Promise<string | null>>();
 
   async observe(event: NormalizedAgentEvent, client: GatewayClientLike | null): Promise<void> {
     if (!client || !event.sessionKey || !event.sessionId || !event.spawnedBy) return;
@@ -155,7 +159,7 @@ export class SubagentProgressGatewayDelivery {
             to: delivery.peerId,
             ...(delivery.threadId ? { threadId: delivery.threadId } : {}),
             message: delivery.body,
-            idempotencyKey: delivery.idempotencyKey,
+            idempotencyKey: createHash('sha256').update(delivery.idempotencyKey).digest('hex'),
           });
           return readReceipt(response);
         },
@@ -196,7 +200,9 @@ export class SubagentProgressGatewayDelivery {
         '子任务';
     })();
     this.childLabels.set(childKey, pending);
-    void pending.catch(() => {
+    void pending.then(value => {
+      if (!value && this.childLabels.get(childKey) === pending) this.childLabels.delete(childKey);
+    }).catch(() => {
       if (this.childLabels.get(childKey) === pending) this.childLabels.delete(childKey);
     });
     return pending;
