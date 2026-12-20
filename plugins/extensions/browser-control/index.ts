@@ -670,6 +670,7 @@ const plugin = {
                     : (signal ?? call.signal);
                 if (input.action === 'webchat') {
                   if (!call) throw new Error('Browser execution is unavailable.');
+                  call.retainCancellation(signal);
                   if (input.browser || input.headless === true) {
                     throw new Error('Web session providers must use the selected visible browser profile; omit browser override and headless.');
                   }

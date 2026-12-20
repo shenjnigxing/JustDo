@@ -61,11 +61,10 @@ const readNodes = (snapshot: RecordValue) => {
 const chooseComposer = (nodes: ReturnType<typeof readNodes>) => {
   const candidates = nodes.filter(node => node.role === 'textbox');
   const named = candidates.filter(node => /message|chat|发送|输入|ask|prompt|提问/iu.test(node.name));
-  if (named.length) return named.at(-1);
-  return candidates.length === 1 ? candidates[0] : undefined;
+  return named.at(-1);
 };
 const chooseSendButton = (nodes: ReturnType<typeof readNodes>) =>
-  nodes.find(node => node.role === 'button' && /^(send|发送|发送消息|提交|submit)$/iu.test(node.name.trim()));
+  nodes.find(node => node.role === 'button' && /^(send|发送|发送消息|提交|submit)(?:$|[\\s(])/iu.test(node.name.trim()));
 const readPageState = (value: RecordValue): PageState => {
   let candidate: unknown = value.result ?? value;
   if (typeof candidate === 'string') {

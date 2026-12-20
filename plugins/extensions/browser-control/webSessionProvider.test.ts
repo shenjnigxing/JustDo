@@ -43,6 +43,21 @@ describe('executeWebSessionProvider', () => {
     }));
   });
 
+  it('does not mistake a generic login textbox for a chat composer', async () => {
+    const request = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.action === 'status') return { ok: true, chosenBrowser: 'electron' };
+      if (command.action === 'tabs') return { ok: true, tabs: [tab] };
+      if (command.action === 'snapshot') return { ok: true, details: { nodes: [{ ref: 'ax-login', role: 'textbox', name: '手机号' }] } };
+      if (command.action === 'act') return { ok: true, result: { url: tab.url, title: tab.title, bodyText: '请登录后继续', answerText: '', generating: false } };
+      throw new Error('unexpected action');
+    });
+    await expect(executeWebSessionProvider({ provider: 'deepseek', prompt: 'do not type into login' }, request))
+      .rejects.toThrow('Authentication is required');
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({
+      action: 'act', request: expect.objectContaining({ kind: 'fill' }),
+    }));
+  });
+
   it('rejects ambiguous tabs instead of choosing the wrong conversation', async () => {
     const request = vi.fn(async (command: Record<string, unknown>) => command.action === 'status'
       ? { ok: true, chosenBrowser: 'electron' }
