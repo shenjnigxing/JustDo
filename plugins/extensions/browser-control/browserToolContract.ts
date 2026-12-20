@@ -28,6 +28,7 @@ export const BROWSER_TOOL_ACTIONS = [
   'upload',
   'dialog',
   'act',
+  'webchat',
 ] as const;
 
 export const BROWSER_ACT_KINDS = [
@@ -150,6 +151,8 @@ export const BrowserToolSchema = Type.Object({
     }),
   ),
   profile: Type.Optional(profileName),
+  provider: Type.Optional(stringEnum(['deepseek', 'qwen'] as const)),
+  prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 20_000 })),
   browser: Type.Optional(
     Type.String({
       description:
@@ -413,6 +416,7 @@ export const BrowserToolOutputSchema = Type.Object(
 
 export const describeBrowserControlTool = (): string =>
   [
+    'Use action=webchat with provider=deepseek or qwen and prompt to submit a request through the already signed-in provider page in the selected browser profile. It reuses an existing matching tab or opens the provider in the same profile; it never reads or exports cookies. If multiple provider tabs are open, supply targetId. Authentication-required, ambiguous, and timeout states fail closed. Do not automatically resend after a timeout.',
     'Use browser to open, read, and interact with web pages. Desktop chats and scheduled tasks use the browser selected in Settings when browser is omitted. Use browser=embedded or browser=chrome only when the user explicitly requests it. Scheduled tasks that use the built-in browser run headless automatically.',
     'In a Chrome side-panel chat use the current tab and omit browser. In desktop chats or scheduled tasks, use action=launch with browser=chrome to open Chrome without further automation.',
     'Use status when an operation depends on the active browser. The capabilities field lists the actions for that connection only. For ordinary open, text, snapshot or element click, proceed directly.',

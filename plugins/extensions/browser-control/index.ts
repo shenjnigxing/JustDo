@@ -29,6 +29,7 @@ import {
   BrowserRunAdmission,
   isBrowserSessionCandidate,
 } from './browserRunAdmission.js';
+import { executeWebSessionProvider, type WebSessionProviderId } from './webSessionProvider.js';
 import {
   BrowserToolOutputSchema,
   BrowserToolSchema,
@@ -667,6 +668,55 @@ const plugin = {
                   signal && call.signal
                     ? AbortSignal.any([signal, call.signal])
                     : (signal ?? call.signal);
+                if (input.action === 'webchat') {
+                  if (!call) throw new Error('Browser execution is unavailable.');
+                  if (input.browser || input.headless === true) {
+                    throw new Error('Web session providers must use the selected visible browser profile; omit browser override and headless.');
+                  }
+                  const provider = input.provider;
+                  if (provider !== 'deepseek' && provider !== 'qwen') {
+                    throw new Error('Select a supported web session provider.');
+                  }
+                  const result = await executeWebSessionProvider(
+                    {
+                      provider: provider as WebSessionProviderId,
+                      prompt: typeof input.prompt === 'string' ? input.prompt : '',
+                      ...(typeof input.targetId === 'string' ? { targetId: input.targetId } : {}),
+                      ...(typeof input.profile === 'string' ? { profile: input.profile } : {}),
+                      ...(typeof input.timeoutMs === 'number' ? { timeoutMs: input.timeoutMs } : {}),
+                    },
+                    async command => {
+                      assertOperationCurrent();
+                      const response = await manager.request(
+                        call!,
+                        command as BrowserCommand,
+                        { allowLocalFiles: false },
+                        operationSignal,
+                        executionSource ?? undefined,
+                      );
+                      assertOperationCurrent();
+                      if (!response.ok) throw new Error(response.error);
+                      return response.result;
+                    },
+                    operationSignal,
+                  );
+                  assertOperationCurrent();
+                  return {
+                    content: [{ type: 'text', text: wrapBrowserContent(result.answer) }],
+                    details: {
+                      provider: result.provider,
+                      targetId: result.targetId,
+                      title: result.title,
+                      status: 'completed',
+                      externalContent: {
+                        untrusted: true,
+                        source: 'browser',
+                        kind: 'web-session-provider',
+                        wrapped: true,
+                      },
+                    },
+                  };
+                }
                 // Transport completion releases the pending response listener,
                 // while native cancellation remains bound to this browser run.
                 call.retainCancellation(signal);
