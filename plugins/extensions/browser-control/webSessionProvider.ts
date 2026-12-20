@@ -59,9 +59,10 @@ const readNodes = (snapshot: RecordValue) => {
   });
 };
 const chooseComposer = (nodes: ReturnType<typeof readNodes>) => {
-  const candidates = nodes.filter(node => ['textbox', 'searchbox', 'combobox'].includes(node.role));
-  const named = candidates.filter(node => /message|chat|发送|输入|ask|prompt|提问/iu.test(node.name) && !/search|搜索/iu.test(node.name));
-  return (named.length ? named : candidates).at(-1);
+  const candidates = nodes.filter(node => node.role === 'textbox');
+  const named = candidates.filter(node => /message|chat|发送|输入|ask|prompt|提问/iu.test(node.name));
+  if (named.length) return named.at(-1);
+  return candidates.length === 1 ? candidates[0] : undefined;
 };
 const chooseSendButton = (nodes: ReturnType<typeof readNodes>) =>
   nodes.find(node => node.role === 'button' && /^(send|发送|发送消息|提交|submit)$/iu.test(node.name.trim()));
@@ -101,6 +102,10 @@ export async function executeWebSessionProvider(
   if (!prompt || prompt.length > 20_000) throw new Error('Prompt must contain 1–20,000 characters.');
   const timeoutMs = Math.max(10_000, Math.min(120_000, input.timeoutMs ?? 90_000));
   const targetOptions = { ...(input.profile ? { profile: input.profile } : {}), headless: false };
+  const status = await commandResult(request, { action: 'status', ...targetOptions });
+  if (status.chosenBrowser !== 'electron') {
+    throw new Error('Web session providers require the JustDo embedded browser profile; select it in browser settings.');
+  }
   const listed = await commandResult(request, { action: 'tabs', ...targetOptions });
   let tabs = readTabs(listed).filter(tab => isProviderUrl(tab.url, input.provider));
   let selected: BrowserTab | undefined;
@@ -130,7 +135,11 @@ export async function executeWebSessionProvider(
     throw new Error('The provider chat input was not found. The page layout may have changed.');
   }
   const before = await commandResult(request, { action: 'act', request: { kind: 'evaluate', targetId, fn: PAGE_STATE_FN, timeoutMs: 5_000 }, ...targetOptions });
-  const baseline = readPageState(before).answerText;
+  const beforePage = readPageState(before);
+  if (/扫码登录|手机号登录|sign in to continue|log in to continue/iu.test(beforePage.bodyText)) {
+    throw new Error('Authentication is required. Sign in to the provider in this browser profile, then retry.');
+  }
+  const baseline = beforePage.answerText;
   await commandResult(request, {
     action: 'act',
     request: { kind: 'fill', targetId, fields: [{ ref: composer.ref, value: prompt }] },
