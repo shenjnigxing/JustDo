@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+
 import type { NormalizedAgentEvent } from '../../../shared/openclaw/agentEvent';
 import type { GatewayClientLike } from '../gateway/types';
 import { SubagentProgressGatewayDelivery } from './subagentProgressGatewayDelivery';
@@ -39,7 +40,9 @@ const event = (overrides: Partial<NormalizedAgentEvent> = {}): NormalizedAgentEv
 });
 
 const client = (rows: Record<string, unknown>, sendResult: unknown = {
-  payload: { messageId: 'wx-message-1' },
+  runId: 'run-1',
+  messageId: 'wx-message-1',
+  channel: 'openclaw-weixin',
 }) => {
   const request = vi.fn(async (method: string, params?: unknown) => {
     if (method === 'sessions.describe') {
@@ -159,5 +162,101 @@ describe('SubagentProgressGatewayDelivery', () => {
     await delivery.observe(event({ sessionId: 'other-child-incarnation' }), gateway);
 
     expect(gateway.request).not.toHaveBeenCalledWith('send', expect.anything());
+  });
+
+  it('routes a group conversation from the native chat type', async () => {
+    const gateway = client({
+      [parentKey]: { ...parent, peerKind: undefined, chatType: 'group' },
+      [childKey]: child,
+    });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+
+    expect(gateway.request).toHaveBeenCalledWith('send', expect.objectContaining({
+      channel: 'openclaw-weixin',
+      accountId: 'wx-account-1',
+      to: 'peer-1',
+    }));
+  });
+
+  it('routes a direct conversation from the canonical route target', async () => {
+    const gateway = client({
+      [parentKey]: {
+        ...parent,
+        peerKind: undefined,
+        route: { channel: 'openclaw-weixin', target: { to: 'peer-1', chatType: 'direct' } },
+      },
+      [childKey]: child,
+    });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event(), gateway);
+
+    expect(gateway.request).toHaveBeenCalledWith('send', expect.objectContaining({ to: 'peer-1' }));
+  });
+
+  it('rejects a receipt without a message id', async () => {
+    const gateway = client(
+      { [parentKey]: parent, [childKey]: child },
+      { runId: 'run-1', channel: 'openclaw-weixin' },
+    );
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await expect(delivery.observe(event(), gateway)).rejects.toThrow('no message ID');
+
+    expect(gateway.request.mock.calls.filter(([method]) => method === 'send')).toHaveLength(1);
+  });
+
+  it('rejects a receipt reported for another channel', async () => {
+    const gateway = client(
+      { [parentKey]: parent, [childKey]: child },
+      { runId: 'run-1', messageId: 'wx-message-1', channel: 'telegram' },
+    );
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await expect(delivery.observe(event(), gateway)).rejects.toThrow('different channel');
+
+    expect(gateway.request.mock.calls.filter(([method]) => method === 'send')).toHaveLength(1);
+  });
+
+  it('sends each ordered child delta once with a distinct idempotency key', async () => {
+    const gateway = client({ [parentKey]: parent, [childKey]: child });
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await delivery.observe(event({ agentSeq: 1 }), gateway);
+    await delivery.observe(event({ agentSeq: 2, data: { delta: '继续检索' } }), gateway);
+    await delivery.observe(event({ agentSeq: 2, data: { delta: '继续检索' } }), gateway);
+
+    const sends = gateway.request.mock.calls.filter(([method]) => method === 'send');
+    expect(sends).toHaveLength(2);
+    const keys = sends.map(([, params]) => (params as { idempotencyKey: string }).idempotencyKey);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('retries the same admitted envelope after a transport failure', async () => {
+    const request = vi.fn(async (method: string, params?: unknown) => {
+      if (method === 'sessions.describe') {
+        const key = (params as { key: string }).key;
+        return { session: key === parentKey ? parent : child };
+      }
+      if (method === 'send') {
+        if (request.mock.calls.filter(([name]) => name === 'send').length === 1) {
+          throw new Error('gateway offline');
+        }
+        return { runId: 'run-1', messageId: 'wx-message-1', channel: 'openclaw-weixin' };
+      }
+      throw new Error('unexpected method: ' + method);
+    });
+    const gateway = { request } as unknown as GatewayClientLike & { request: ReturnType<typeof vi.fn> };
+    const delivery = new SubagentProgressGatewayDelivery();
+
+    await expect(delivery.observe(event(), gateway)).rejects.toThrow('gateway offline');
+    await expect(delivery.observe(event(), gateway)).resolves.toBeUndefined();
+
+    const sends = gateway.request.mock.calls.filter(([method]) => method === 'send');
+    expect(sends).toHaveLength(2);
+    expect((sends[0][1] as { idempotencyKey: string }).idempotencyKey)
+      .toBe((sends[1][1] as { idempotencyKey: string }).idempotencyKey);
   });
 });

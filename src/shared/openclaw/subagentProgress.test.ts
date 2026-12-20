@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { createSubagentProgressGate, type SubagentProgressInput } from './subagentProgress';
 
 const event = (overrides: Partial<SubagentProgressInput> = {}): SubagentProgressInput => ({

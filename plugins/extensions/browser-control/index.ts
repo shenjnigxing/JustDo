@@ -678,7 +678,7 @@ const plugin = {
                   if (provider !== 'deepseek' && provider !== 'qwen') {
                     throw new Error('Select a supported web session provider.');
                   }
-                  const result = await executeWebSessionProvider(
+                  const outcome = await executeWebSessionProvider(
                     {
                       provider: provider as WebSessionProviderId,
                       prompt: typeof input.prompt === 'string' ? input.prompt : '',
@@ -702,12 +702,37 @@ const plugin = {
                     operationSignal,
                   );
                   assertOperationCurrent();
+                  if (outcome.status !== 'completed') {
+                    return {
+                      content: [
+                        {
+                          type: 'text',
+                          text: wrapBrowserContent(
+                            `Web session provider failed (${outcome.status}): ${outcome.message}`,
+                          ),
+                        },
+                      ],
+                      isError: true,
+                      details: {
+                        provider: outcome.provider,
+                        status: outcome.status,
+                        ...(outcome.targetId ? { targetId: outcome.targetId } : {}),
+                        ...(outcome.title ? { title: outcome.title } : {}),
+                        externalContent: {
+                          untrusted: true,
+                          source: 'browser',
+                          kind: 'web-session-provider',
+                          wrapped: true,
+                        },
+                      },
+                    };
+                  }
                   return {
-                    content: [{ type: 'text', text: wrapBrowserContent(result.answer) }],
+                    content: [{ type: 'text', text: wrapBrowserContent(outcome.answer) }],
                     details: {
-                      provider: result.provider,
-                      targetId: result.targetId,
-                      title: result.title,
+                      provider: outcome.provider,
+                      targetId: outcome.targetId,
+                      title: outcome.title,
                       status: 'completed',
                       externalContent: {
                         untrusted: true,

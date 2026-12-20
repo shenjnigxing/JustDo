@@ -95,7 +95,9 @@ function renderLibraryMarkdown(body: string): string {
     ALLOW_DATA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
   });
-  template.content.replaceChildren(safeBody);
+  // DOMPurify's fragment overload is typed nullable; clearing the children
+  // keeps unsanitized markup out of the template if it ever returns nothing.
+  template.content.replaceChildren(...(safeBody ? [safeBody] : []));
   return template.innerHTML;
 }
 

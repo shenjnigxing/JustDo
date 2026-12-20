@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 
 import { OpenClawExtensionId } from '../../../shared/plugins/nativeIds';
-
 import { isUserToggleableBundledPlugin } from './plugins/extensionInventory';
 import {
   buildDefaultOpenClawPluginEntries,

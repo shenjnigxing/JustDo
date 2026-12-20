@@ -3,8 +3,16 @@
 ## Status
 
 This document defines the implementation contract for reusing an already-authenticated
-DeepSeek, Qwen, or ChatGPT webpage as a model transport. It is an architecture and
-acceptance contract, not a claim that these providers are implemented.
+DeepSeek, Qwen, or ChatGPT webpage as a model transport.
+
+DeepSeek and Qwen are implemented as the built-in browser tool `action=webchat`
+(`plugins/extensions/browser-control`). The adapter reuses the embedded Electron
+browser profile, so the login state of that profile is reused without QR login and
+without exporting cookies. ChatGPT is not implemented.
+
+The implementation is source-complete and covered by repository tests, but it has not
+been accepted against live provider pages on Windows. Until the acceptance list below
+passes, these providers are not advertised as available model providers.
 
 The existing `@deepseek-ai/dsh` ACP harness is an API-backed provider. It requires an
 explicit API key and base URL and must remain labelled as such. It must not be used as
@@ -46,6 +54,11 @@ The adapter result must distinguish `completed`, `authentication-required`,
 `rate-limited`, `site-error`, `timeout`, `cancelled`, and `ambiguous-output`.
 Unknown or ambiguous UI states fail closed. They must never be converted into an
 empty successful answer.
+
+The implemented adapter returns exactly that classified result. It adds
+`unsupported-page` for an unrecognized provider layout and `ambiguous-target`
+for an unbound or multiply bound tab, and the browser tool reports the status in
+its details instead of returning an empty answer.
 
 ## Completion and response correlation
 
@@ -110,6 +123,12 @@ sole signal. Do not call `@deepseek-ai/dsh` from this adapter.
 Use a separate adapter and explicit Qwen profile binding. Do not assume DeepSeek
 selectors, DOM structure, login state, or response semantics are compatible.
 
+The implementation keeps one site adapter per provider. Each adapter owns its own
+entry URL, authorized hosts, answer selectors, composer and send-control patterns,
+and its own login, rate-limit and site-error phrases. A provider tab is only
+accepted when its host matches that provider, so a DeepSeek conversation can never
+satisfy a Qwen request.
+
 ### ChatGPT
 
 Use a separate adapter and explicit ChatGPT profile binding. Do not infer access to
@@ -135,3 +154,14 @@ fixtures and a Windows Electron integration test:
 
 Until these checks pass, browser-backed DeepSeek/Qwen/ChatGPT sessions remain
 unimplemented and must not be advertised as available model providers.
+
+Repository tests already cover the deterministic parts of this list: an
+authenticated profile is reused without a new login, an unauthenticated page
+returns `authentication-required` without typing into a login field, the
+provider tabs are bound per site, a foreign or non-HTTPS tab is refused, a
+timeout is reported as `timeout`, a cancelled request is reported as
+`cancelled`, a rate-limited page is reported as `rate-limited`, and a tab that
+leaves the authorized site is reported as `unsupported-page`. The
+Windows Electron integration checks against the live pages, including the
+response-settle behaviour and the two simultaneous-request rule, still have to
+be run on a real installation.

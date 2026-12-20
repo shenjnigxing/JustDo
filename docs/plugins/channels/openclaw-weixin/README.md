@@ -61,6 +61,14 @@ The host's managed session projection already sets `session.dmScope` to `per-acc
 
 Inbound and outbound channel delivery remains owned by the official plugin and OpenClaw Gateway. The Gateway creates the requester session for each Weixin peer; JustDo's existing native Subagent lifecycle records child sessions against that requester. Completion announcements must use the native requester-session route, not a guessed chat ID, display name, process-local queue, or a second transcript store. The native `session.dmScope` invariant keeps account/channel/peer conversations isolated.
 
+The verified outbound path is the Gateway `send` RPC. It targets one channel, account
+and peer, requires an idempotency key, and resolves to a delivery payload that carries
+the platform message id. The official plugin returns a message id for every accepted
+outbound message, so a successful send produces a real receipt; the plugin resolves the
+stored reply context token for the account and peer itself and still delivers when no
+context token is available. JustDo never reads Weixin credentials and never calls the
+plugin internals directly.
+
 Do not add a parallel `factQueue` transport for child completion: it would duplicate the Gateway's native announce path and could misroute or double-send results. JustDo's desktop subagent panel continues to read lifecycle and progress from native session lineage. A source-level progress bridge is now wired into the Gateway agent-event path: it forwards only incremental child assistant deltas, verifies parent/child rows and session incarnation through `sessions.describe`, requires the parent's persisted Weixin `deliveryContext`, and sends through the Gateway's supported `send` RPC with account, peer, optional thread, and an idempotency key. Missing or ambiguous route/ancestry data fails closed. Native OpenClaw announce remains the sole final-result delivery path. This source integration still requires live Windows/Weixin acceptance; see [Subagent progress delivery boundary](../../developer-integration/subagent-progress-delivery.md).
 
 This separation also keeps the model transport distinct: the existing DeepSeek ACP harness uses `@deepseek-ai/dsh` and an API key/base URL. It is not a browser-session provider and does not reuse a logged-in DeepSeek webpage. DeepSeek/Qwen/ChatGPT web-session providers require a separate browser-backed adapter with explicit tab ownership, login-state checks, DOM readiness, cancellation, timeout, and output validation; do not silently route those requests through the API harness or claim web-login reuse.

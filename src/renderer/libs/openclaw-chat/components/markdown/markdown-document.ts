@@ -87,26 +87,27 @@ export function sanitizeMarkdownDocument(
       } else node.removeAttribute('href');
     }
   });
-  template.content.replaceChildren(
-    sanitizer.sanitize(template.content, {
-      ...baseOptions,
-      ADD_TAGS: ['sub', 'sup'],
-      ADD_ATTR: [
-        'align',
-        'colspan',
-        'height',
-        'id',
-        'name',
-        'nowrap',
-        'rowspan',
-        'valign',
-        'width',
-        ...markedAttributes,
-      ],
-      ADD_URI_SAFE_ATTR: markedAttributes,
-      ALLOW_DATA_ATTR: false,
-      RETURN_DOM_FRAGMENT: true,
-    }),
-  );
+  const sanitized = sanitizer.sanitize(template.content, {
+    ...baseOptions,
+    ADD_TAGS: ['sub', 'sup'],
+    ADD_ATTR: [
+      'align',
+      'colspan',
+      'height',
+      'id',
+      'name',
+      'nowrap',
+      'rowspan',
+      'valign',
+      'width',
+      ...markedAttributes,
+    ],
+    ADD_URI_SAFE_ATTR: markedAttributes,
+    ALLOW_DATA_ATTR: false,
+    RETURN_DOM_FRAGMENT: true,
+  });
+  // DOMPurify's fragment overload is typed nullable; clearing the children
+  // keeps unsanitized markup out of the template if it ever returns nothing.
+  template.content.replaceChildren(...(sanitized ? [sanitized] : []));
   return template.innerHTML;
 }

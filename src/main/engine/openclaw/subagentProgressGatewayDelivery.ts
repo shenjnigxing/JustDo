@@ -29,6 +29,27 @@ type ParentRoute = {
 const readString = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Reads the inbound conversation type from the native session row.
+ * OpenClaw stores it as `chatType` on the row, and repeats it on the
+ * canonical route target and the inbound origin. `peerKind` only carries the
+ * route peer shape, so it is the last fallback.
+ */
+const readConversationKind = (row: SessionRow): 'direct' | 'group' | undefined => {
+  const route = isRecord(row.route) ? row.route : undefined;
+  const target = route && isRecord(route.target) ? route.target : undefined;
+  const origin = isRecord(row.origin) ? row.origin : undefined;
+  for (const candidate of [row.chatType, target?.chatType, origin?.chatType, row.peerKind]) {
+    const value = readString(candidate).toLowerCase();
+    if (value === 'direct' || value === 'dm') return 'direct';
+    if (value === 'group' || value === 'channel') return 'group';
+  }
+  return undefined;
+};
+
 const readDeliveryRoute = (row: SessionRow): Route | null => {
   const context = row.deliveryContext as DeliveryContext | undefined;
   if (!context || typeof context !== 'object') return null;
@@ -38,7 +59,7 @@ const readDeliveryRoute = (row: SessionRow): Route | null => {
   const threadId = typeof context.threadId === 'number' && Number.isFinite(context.threadId)
     ? String(context.threadId)
     : readString(context.threadId);
-  const peerKind = row.peerKind === 'group' ? 'group' : row.peerKind === 'direct' ? 'direct' : undefined;
+  const peerKind = readConversationKind(row);
   if (channelId !== 'openclaw-weixin' || !accountId || !peerId) return null;
   return {
     channelId,
@@ -49,14 +70,21 @@ const readDeliveryRoute = (row: SessionRow): Route | null => {
   };
 };
 
-const readReceipt = (value: unknown): SubagentProgressReceipt => {
-  if (!value || typeof value !== 'object') throw new Error('Gateway send returned no receipt.');
-  const record = value as Record<string, unknown>;
-  const payload = record.payload && typeof record.payload === 'object'
-    ? record.payload as Record<string, unknown>
-    : record;
+/**
+ * Reads the real Gateway `send` result. The Gateway resolves the method
+ * result to the delivery payload ({ runId, messageId, channel, ... }); a
+ * wrapping envelope is tolerated. A receipt without a message id, or one
+ * reported for another channel, is not evidence of delivery.
+ */
+const readReceipt = (value: unknown, expectedChannel: string): SubagentProgressReceipt => {
+  if (!isRecord(value)) throw new Error('Gateway send returned no receipt.');
+  const payload = isRecord(value.payload) ? value.payload : value;
   const messageId = readString(payload.messageId);
   if (!messageId) throw new Error('Gateway send returned no message ID.');
+  const channel = readString(payload.channel);
+  if (channel && channel !== expectedChannel) {
+    throw new Error('Gateway send receipt reported a different channel.');
+  }
   return { messageId, deliveredAt: Date.now() };
 };
 
@@ -178,7 +206,7 @@ export class SubagentProgressGatewayDelivery {
             message: delivery.body,
             idempotencyKey: createHash('sha256').update(delivery.idempotencyKey).digest('hex'),
           });
-          return readReceipt(response);
+          return readReceipt(response, delivery.channelId);
         },
       );
       return { route, dispatcher };
