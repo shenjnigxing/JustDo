@@ -93,7 +93,6 @@ export class SubagentProgressGatewayDelivery {
     }
 
     const phase = typeof event.data.phase === 'string' ? event.data.phase : '';
-    const parentRouteKey = this.parentRouteKey(parentKey, childKey, event.sessionId, event.runId);
     if (event.stream === 'lifecycle' && (phase === 'end' || phase === 'error')) {
       const parent = await this.resolveParent(client, parentKey, childKey, event.sessionId, event.runId);
       parent?.dispatcher.clearRun(childKey, event.runId);

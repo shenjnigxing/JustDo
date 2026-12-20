@@ -59,6 +59,9 @@ describe('SubagentProgressGatewayDelivery', () => {
 
     await delivery.observe(event(), gateway);
 
+    const sendCall = gateway.request.mock.calls.find(([method]) => method === 'send');
+    expect((sendCall?.[1] as { idempotencyKey?: string } | undefined)?.idempotencyKey)
+      .toMatch(/^[a-f0-9]{64}$/u);
     expect(gateway.request).toHaveBeenCalledWith('send', expect.objectContaining({
       channel: 'openclaw-weixin',
       accountId: 'wx-account-1',
