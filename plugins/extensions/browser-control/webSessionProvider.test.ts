@@ -30,9 +30,9 @@ describe('executeWebSessionProvider', () => {
   it('reuses the exact authenticated DeepSeek tab and returns a stable answer', async () => {
     const request = makeRequest([
       { url: tab.url, title: tab.title, bodyText: '', answerText: 'old answer', generating: false },
-      { url: tab.url, title: tab.title, bodyText: 'my prompt\\nnew answer', answerText: 'new answer', generating: false },
-      { url: tab.url, title: tab.title, bodyText: 'my prompt\\nnew answer', answerText: 'new answer', generating: false },
-      { url: tab.url, title: tab.title, bodyText: 'my prompt\\nnew answer', answerText: 'new answer', generating: false },
+      { url: tab.url, title: tab.title, bodyText: 'my prompt\nnew answer', answerText: 'new answer', generating: false },
+      { url: tab.url, title: tab.title, bodyText: 'my prompt\nnew answer', answerText: 'new answer', generating: false },
+      { url: tab.url, title: tab.title, bodyText: 'my prompt\nnew answer', answerText: 'new answer', generating: false },
     ]);
     const result = await executeWebSessionProvider({ provider: 'deepseek', prompt: 'my prompt', timeoutMs: 10_000 }, request);
     expect(result.answer).toBe('new answer');
@@ -48,7 +48,7 @@ describe('executeWebSessionProvider', () => {
       if (command.action === 'status') return { ok: true, chosenBrowser: 'electron' };
       if (command.action === 'tabs') return { ok: true, tabs: [tab] };
       if (command.action === 'snapshot') return { ok: true, details: { nodes: [{ ref: 'ax-login', role: 'textbox', name: '手机号' }] } };
-      if (command.action === 'act') return { ok: true, result: { url: tab.url, title: tab.title, bodyText: '请登录后继续', answerText: '', generating: false } };
+      if (command.action === 'act') return { ok: true, result: { url: tab.url, title: tab.title, bodyText: '请扫码登录后继续', answerText: '', generating: false } };
       throw new Error('unexpected action');
     });
     await expect(executeWebSessionProvider({ provider: 'deepseek', prompt: 'do not type into login' }, request))
@@ -73,7 +73,7 @@ describe('executeWebSessionProvider', () => {
       if (command.action === 'snapshot') return { ok: true, details: { nodes } };
       if (command.action === 'act') {
         const nested = command.request as Record<string, unknown>;
-        if (nested.kind === 'evaluate') return { ok: true, result: { url: tab.url, title: tab.title, bodyText: 'my prompt\\nanswer', answerText: 'answer', generating: false } };
+        if (nested.kind === 'evaluate') return { ok: true, result: { url: tab.url, title: tab.title, bodyText: 'my prompt\nanswer', answerText: 'answer', generating: false } };
         return { ok: true, result: { completed: true } };
       }
       throw new Error('unexpected action');

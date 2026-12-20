@@ -64,7 +64,7 @@ const chooseComposer = (nodes: ReturnType<typeof readNodes>) => {
   return named.at(-1);
 };
 const chooseSendButton = (nodes: ReturnType<typeof readNodes>) =>
-  nodes.find(node => node.role === 'button' && /^(send|发送|发送消息|提交|submit)(?:$|[\\s(])/iu.test(node.name.trim()));
+  nodes.find(node => node.role === 'button' && /^(send|发送|发送消息|提交|submit)(?:$|[\s(])/iu.test(node.name.trim()));
 const readPageState = (value: RecordValue): PageState => {
   let candidate: unknown = value.result ?? value;
   if (typeof candidate === 'string') {
@@ -81,7 +81,7 @@ const readPageState = (value: RecordValue): PageState => {
 };
 const pageTextAfterPrompt = (bodyText: string, prompt: string): string => {
   const index = bodyText.lastIndexOf(prompt);
-  return index < 0 ? '' : bodyText.slice(index + prompt.length).replace(/^(?:\\s|发送|停止生成|停止回答)+/u, '').trim();
+  return index < 0 ? '' : bodyText.slice(index + prompt.length).replace(/^(?:\s|发送|停止生成|停止回答)+/u, '').trim();
 };
 const sleep = async (ms: number, signal?: AbortSignal): Promise<void> => {
   signal?.throwIfAborted();
