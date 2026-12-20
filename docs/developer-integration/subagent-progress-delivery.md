@@ -4,32 +4,59 @@ OpenClaw owns child-session ancestry and terminal completion. A child result mus
 continue to use the native requester-session announce path. Progress notifications
 must never duplicate the final answer.
 
-## Implemented primitives
+## Implemented path
+
+The main-process Gateway event handler now forwards normalized native agent events
+to \`SubagentProgressGatewayDelivery\`. The delivery adapter:
+
+1. accepts only \`agent\` events with \`stream: "assistant"\` and a non-empty
+   incremental \`data.delta\`; it never forwards cumulative snapshots, thinking,
+   tool output, \`session.tool\`, or terminal chat/announce events;
+2. requires native \`sessionKey\`, \`sessionId\`, \`runId\`, \`agentSeq\`, and
+   \`spawnedBy\` identity;
+3. resolves the exact parent and child rows through \`sessions.describe\`, checks
+   the child session incarnation and its persisted \`spawnedBy\` /
+   \`parentSessionKey\` ancestry, and resolves the display label from that row;
+4. accepts only a parent \`deliveryContext\` whose channel is
+   \`openclaw-weixin\` and which contains both \`accountId\` and \`to\`;
+5. sends through the Gateway's supported \`send\` RPC, preserving account, peer,
+   and optional thread, with a SHA-256 idempotency key derived from the native
+   event identity; and
+6. retires the progress run when its native lifecycle reaches \`end\` or \`error\`.
+
+The code does not parse recipients from session-key suffixes or model output.
+If the parent delivery context or child ancestry is missing, stale, or ambiguous,
+the event is dropped. No separate Weixin protocol implementation is introduced.
+
+## Admission and retry primitives
 
 - \`createSubagentProgressGate\` validates exact requester and child-session
   identities, run IDs, event kinds, content bounds, and monotonic sequence numbers.
 - Duplicate, out-of-order, replacement-session, and retired-run events are rejected.
-- \`createSubagentProgressDispatcher\` binds an immutable channel/account/peer route
-  captured from trusted inbound context. It deduplicates concurrent and delivered
-  events, passes an idempotency key to the transport, and requires a delivery receipt.
-- A failed transport attempt can be retried; a successful delivery cannot be
-  replayed through the same dispatcher.
+- \`createSubagentProgressDispatcher\` binds an immutable channel/account/peer route.
+  It deduplicates concurrent and delivered events, passes an idempotency key to the
+  transport, and requires a message receipt.
+- A failed transport attempt can be retried with the same admitted envelope.
+  Successful delivery cannot be replayed through the same dispatcher.
 - The display prefix is \`🤖 [子 Agent · name]\`.
 
-## Integration requirements still outstanding
+## Delivery boundary
 
-The primitives are transport-neutral. They do not subscribe to Gateway events,
-resolve channel routing from an inbound message, or invoke a Weixin outbound
-adapter. Production wiring must:
+Only incremental child commentary is sent as progress. The final result remains
+owned by OpenClaw's native requester-session announce path. Do not add a second
+completion send, duplicate SQLite transcript, or parallel \`factQueue\` authority.
 
-1. obtain ancestry and child session identity from native Gateway session records;
-2. capture account ID, peer ID, and conversation type from the original inbound
-   Weixin context, never from model output;
-3. supply a supported Weixin outbound sender that returns the actual message ID;
-4. retire each run when the native child lifecycle ends and clear state when the
-   parent session ends;
-5. send only non-terminal progress; native OpenClaw announce remains the only
-   final-result delivery path.
+The implementation is source-wired but has not yet been verified against a live
+Windows Gateway and Weixin account. Acceptance still requires:
 
-No duplicate SQLite transcript or parallel \`factQueue\` authority should be added.
-This document does not claim that progress currently reaches Weixin.
+- run the focused Vitest files and the relevant Electron TypeScript build;
+- verify the installed Gateway grants the desktop client the required \`send\`
+  permission and returns the expected message receipt;
+- exercise two Weixin peers and multiple accounts to prove no cross-recipient
+  delivery;
+- verify long-running child tasks, repeated deltas, send failures, retries,
+  cancellation, Gateway reconnect, and parent-session reset;
+- confirm Tencent's current context-token behavior for direct outbound sends.
+
+Until those checks pass, this is an implemented integration path, not a
+production-acceptance claim.
